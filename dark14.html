@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Emmanuel Souls - Balanced Extreme</title>
+<style>
+    body{ background:#050505; color:#eee; font-family:'Garamond',serif; margin:0; overflow:hidden; user-select:none; }
+    #game-screen{ position:relative; width:100vw; height:100vh; background:radial-gradient(circle,#1a0a0a 0%,#000 100%); cursor:crosshair; display: none; }
+    #start-screen { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 2000; }
+    #start-screen h1 { font-size: 65px; color: #800000; letter-spacing: 12px; text-shadow: 0 0 20px #f00; margin-bottom: 30px; text-align: center; }
+    
+    .phase2{ background:radial-gradient(circle,#2b0000 0%,#000 100%) !important; }
+    .impossible{ background:radial-gradient(circle,#4a0000 0%,#000 100%) !important; animation: shake 0.5s infinite; }
+    
+    @keyframes shake {
+        0% { transform: translate(1px, 1px); }
+        20% { transform: translate(-1px, -2px); }
+        40% { transform: translate(-3px, 0px); }
+        100% { transform: translate(1px, -1px); }
+    }
+
+    #boss-ui{ position:absolute; top:20px; width:60%; left:20%; text-align:center; z-index: 10; }
+    #boss-bar{ width:100%; height:15px; background:#200; border:1px solid #900; }
+    #hp-boss{ width:100%; height:100%; background:linear-gradient(to right,#600,#f00); transition:width .2s; }
+    #player-ui{ position:absolute; bottom:20px; left:20px; font-size:24px; color:#ffd700; text-shadow: 2px 2px #000; }
+    #phase-banner { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 50px; color: #fff; letter-spacing: 8px; display: none; text-shadow: 0 0 25px #f00; z-index: 50; animation: fadeInOut 2.5s; }
+    
+    @keyframes fadeInOut { 0% { opacity: 0; transform: scale(0.8); } 30% { opacity: 1; transform: scale(1); } 70% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.1); } }
+    
+    #boss{ position:absolute; width:160px; height:160px; background:url('https://cdn-icons-png.flaticon.com/512/4334/4334130.png') no-repeat center; background-size:contain; filter:drop-shadow(0 0 20px #f00); top:50%; left:50%; transform:translate(-50%,-50%); transition:transform .1s, opacity .2s; z-index:5; }
+    .teleporting{ opacity:0; transform:translate(-50%,-50%) scale(0.2); }
+    #combo-pop { position: absolute; color: #ffd700; font-weight: bold; font-size: 30px; pointer-events: none; display: none; z-index: 200; text-shadow: 0 0 10px #ff0; }
+    #player{ position:absolute; width:15px; height:15px; background:#ffd700; box-shadow:0 0 20px #ff0; border-radius:50%; pointer-events:none; z-index:100; transform: translate(-50%, -50%); }
+    .projectile{ position:absolute; width:12px; height:12px; background:#ff4500; border-radius:50%; box-shadow:0 0 10px #f00; }
+    .screen{ position:absolute; inset:0; background:rgba(0,0,0,.95); display:none; justify-content:center; align-items:center; flex-direction:column; z-index: 1000; }
+    .you-died{ color:#800000; font-size:85px; font-weight: bold; letter-spacing: 12px; }
+    .death-quote { color: #666; font-style: italic; margin-top: 15px; font-size: 22px; text-align: center;}
+    button { margin-top: 30px; background: none; color: #888; border: 1px solid #444; padding: 15px 45px; cursor: pointer; font-family: serif; font-size: 20px; transition: 0.4s; letter-spacing: 3px; }
+    button:hover { color: #fff; border-color: #fff; box-shadow: 0 0 20px rgba(255,255,255,0.2); }
+</style>
+</head>
+<body>
+
+<div id="start-screen">
+    <h1>EMMANUEL SOULS</h1>
+    <p style="color: #444; font-size: 18px; margin-bottom: 10px;">Scholar of the Extraordinarios</p>
+    <button onclick="startGame()">INICIAR PARTIDA</button>
+</div>
+
+<div id="game-screen">
+    <div id="phase-banner"></div>
+    <div id="combo-pop">¡CRÍTICO x2!</div>
+    <div id="boss-ui">
+        <div id="boss-status">EL EXAMEN EXTRAORDINARIO</div>
+        <div id="boss-bar"><div id="hp-boss"></div></div>
+    </div>
+    <div id="player-ui">VIDA: <span id="lives"></span></div>
+    <div id="boss"></div>
+    <div id="player"></div>
+    <div id="die-screen" class="screen">
+        <div class="you-died">HAS MUERTO</div>
+        <div id="death-quote" class="death-quote"></div>
+        <button onclick="location.reload()">REINTENTAR</button>
+    </div>
+    <div id="win-screen" class="screen">
+        <div style="color:#ffd700;font-size:60px; letter-spacing: 10px;">¡GRADUADO!</div>
+        <p>Has derrotado al sistema académico, Emmanuel.</p>
+        <p style="color: #888;">Feliz 14 de Febrero. Eres libre.</p>
+        <button onclick="location.reload()">VOLVER AL INICIO</button>
+    </div>
+</div>
+
+<script>
+const bgMusic = new Audio('musica.mp3'); 
+bgMusic.loop = true;
+bgMusic.volume = 0.5;
+
+const startScreen = document.getElementById('start-screen');
+const gameScreen = document.getElementById('game-screen');
+const boss=document.getElementById('boss');
+const hpBossFill=document.getElementById('hp-boss');
+const player=document.getElementById('player');
+const livesTxt=document.getElementById('lives');
+const bossStatus=document.getElementById('boss-status');
+const phaseBanner=document.getElementById('phase-banner');
+const comboPop=document.getElementById('combo-pop');
+
+let maxHp = 350;
+let bossHp = maxHp;
+let playerLives = 10;
+let gameActive = false;
+let phase2 = false;
+let impossible = false;
+let bossPaused = false;
+let comboCount = 0;
+let comboTimer;
+
+const deathQuotes = ["Git Gud", "¿Acaso eres un Hollow?", "Esa esquiva fue de un fat roll", "You Died.", "Praise the sun... and study more.", "El promedio se desvanece..."];
+let bossX=window.innerWidth/2, bossY=window.innerHeight/2;
+let dx=3.5, dy=3.5; // Velocidad base ligeramente reducida
+
+function updateLives(){ livesTxt.innerHTML="❤️".repeat(playerLives); }
+
+function startGame() {
+    startScreen.style.display = 'none';
+    gameScreen.style.display = 'block';
+    gameActive = true;
+    bgMusic.play().catch(e => console.log("Audio no cargado"));
+    updateLives();
+    moveBoss();
+    startLoops();
+}
+
+document.onmousemove=(e)=>{ if(!gameActive)return; player.style.left=e.clientX+"px"; player.style.top=e.clientY+"px"; };
+
+function moveBoss(){
+    if(!gameActive)return;
+    if(!bossPaused){
+        let lifeFactor = 1 - (bossHp / maxHp);
+        // Multiplicador suavizado (máximo 2.8x en lugar de 3.5x)
+        let currentSpeedBoost = 1 + (lifeFactor * 1.8); 
+
+        if(impossible){
+            let px=player.offsetLeft, py=player.offsetTop;
+            let angle=Math.atan2(py-bossY,px-bossX);
+            // Velocidad de persecución ajustada a 4.5
+            bossX += Math.cos(angle) * (4.5 * currentSpeedBoost);
+            bossY += Math.sin(angle) * (4.5 * currentSpeedBoost);
+        } else {
+            bossX += dx * currentSpeedBoost; 
+            bossY += dy * currentSpeedBoost;
+            if(bossX+80>window.innerWidth||bossX-80<0) dx*=-1;
+            if(bossY+80>window.innerHeight||bossY-80<0) dy*=-1;
+        }
+    }
+    boss.style.left=bossX+"px"; boss.style.top=bossY+"px";
+    requestAnimationFrame(moveBoss);
+}
+
+function startLoops() {
+    setInterval(()=>{
+        if(!gameActive || impossible) return;
+        bossPaused=true;
+        boss.style.filter="brightness(2.5) grayscale(1)";
+        bossStatus.innerText="¡EL PROFESOR SE DURMIÓ! ¡DALE!";
+        setTimeout(()=>{ bossPaused=false; boss.style.filter="drop-shadow(0 0 20px #f00)"; updateBossTitle(); }, 1800);
+    }, 10000);
+
+    setInterval(()=>{ if(gameActive && phase2) teleportBoss(); }, 3800);
+
+    function shootLoop() {
+        if(!gameActive) return;
+        if(!bossPaused) {
+            createShot(Math.random()*Math.PI*2);
+            if(phase2) createShot(Math.random()*Math.PI*2);
+            if(impossible) createShot(Math.random()*Math.PI*2);
+        }
+        let nextShoot = 450 - ( (1 - bossHp/maxHp) * 200 ); // Cadencia más balanceada
+        setTimeout(shootLoop, nextShoot);
+    }
+    shootLoop();
+}
+
+function updateBossTitle(){
+    if(impossible) bossStatus.innerText="RECURSAMIENTO: EL ABISMO";
+    else if(phase2) bossStatus.innerText="LA TAREA DE 20% SIN ENTREGAR";
+    else bossStatus.innerText="EL EXAMEN EXTRAORDINARIO";
+}
+
+function teleportBoss(){
+    if(!gameActive || !phase2 || bossPaused) return;
+    boss.classList.add("teleporting");
+    setTimeout(()=>{
+        bossX=Math.random()*(window.innerWidth-200)+100;
+        bossY=Math.random()*(window.innerHeight-200)+100;
+        boss.classList.remove("teleporting");
+        let shots = impossible ? 12 : 8; // Menos disparos en teleport
+        for(let i=0;i<shots;i++) createShot(i*(Math.PI * 2 / shots));
+    },300);
+}
+
+boss.onclick=(e)=>{
+    if(!gameActive)return;
+    comboCount++;
+    clearTimeout(comboTimer);
+    let damage = 8;
+    if(comboCount >= 3) { damage = 22; showCombo(e.clientX, e.clientY); comboCount = 0; }
+    bossHp -= damage;
+    hpBossFill.style.width=(bossHp/maxHp*100)+"%";
+    
+    if(bossHp<=220 && !phase2){ phase2=true; showPhaseBanner("LA TAREA DE 20% SIN ENTREGAR"); gameScreen.classList.add("phase2"); }
+    if(bossHp<=100 && !impossible){ impossible=true; showPhaseBanner("RECURSAMIENTO: EL ABISMO ACADÉMICO"); gameScreen.classList.add("impossible"); }
+    if(bossHp<=0) endGame(true);
+    comboTimer = setTimeout(() => { comboCount = 0; }, 550);
+};
+
+function showPhaseBanner(text) { phaseBanner.innerText = text; phaseBanner.style.display = 'block'; setTimeout(() => { phaseBanner.style.display = 'none'; }, 2500); }
+function showCombo(x, y) { comboPop.style.left = x + 'px'; comboPop.style.top = (y - 50) + 'px'; comboPop.style.display = 'block'; setTimeout(() => { comboPop.style.display = 'none'; }, 600); }
+
+function createShot(angle){
+    const p=document.createElement('div');
+    p.className='projectile'; p.style.left=bossX+"px"; p.style.top=bossY+"px";
+    gameScreen.appendChild(p);
+    let curX=bossX, curY=bossY;
+    
+    // Proyectiles con tope de velocidad (máximo 11)
+    let shotSpeed = (phase2 ? 7 : 5.5) + ((1 - bossHp/maxHp) * 3);
+    
+    const moveP=setInterval(()=>{
+        if(!gameActive){clearInterval(moveP); p.remove(); return;}
+        curX+=Math.cos(angle)*shotSpeed; curY+=Math.sin(angle)*shotSpeed;
+        p.style.left=curX+"px"; p.style.top=curY+"px";
+        const pRect=player.getBoundingClientRect(), aRect=p.getBoundingClientRect();
+        if(pRect.left<aRect.right && pRect.right>aRect.left && pRect.top<aRect.bottom && pRect.bottom>aRect.top){
+            playerLives--; updateLives(); p.remove(); clearInterval(moveP);
+            if(playerLives<=0) endGame(false);
+        }
+        if(curX<-50||curX>window.innerWidth+50||curY<-50||curY>window.innerHeight+50){ clearInterval(moveP); p.remove(); }
+    },16);
+}
+
+function endGame(win){
+    gameActive=false;
+    bgMusic.pause();
+    if(win) document.getElementById('win-screen').style.display="flex";
+    else { document.getElementById('death-quote').innerText = deathQuotes[Math.floor(Math.random()*deathQuotes.length)]; document.getElementById('die-screen').style.display="flex"; }
+}
+</script>
+</body>
+</html>
